@@ -477,7 +477,7 @@ export const sendFileMessage = async (req, res) => {
   }
 };
 
-// ✅ UNE SEULE DÉCLARATION de deleteConversation
+// ✅ CORRECTION COMPLÈTE DE deleteConversation
 export const deleteConversation = async (req, res) => {
   try {
     const { id } = req.params;
@@ -498,14 +498,14 @@ export const deleteConversation = async (req, res) => {
       });
     }
 
-    // Pour les conversations privées
-    if (conversation.type === "privée") {
-      console.log("🗑️ Suppression conversation privée:", id);
+    // ✅ POUR LES GROUPES : Supprimer seulement les messages
+    if (conversation.type === "groupe") {
+      console.log("🗑️ Suppression des messages du groupe:", id);
       
       // Supprimer tous les messages de la conversation
       await Message.deleteMany({ id_conversation: id });
       
-      // Réinitialiser la conversation
+      // Réinitialiser la conversation (sans supprimer le groupe)
       conversation.lastMessage = null;
       conversation.lastActivity = new Date();
       await conversation.save();
@@ -519,16 +519,40 @@ export const deleteConversation = async (req, res) => {
       }
 
       return res.json({
-        success: true, // ✅ CORRECTION: success: true au lieu de false
+        success: true,
+        message: "Messages du groupe supprimés avec succès",
+        conversation: conversation
+      });
+    }
+
+    // Pour les conversations privées : logique existante
+    if (conversation.type === "privée") {
+      console.log("🗑️ Suppression conversation privée:", id);
+      
+      await Message.deleteMany({ id_conversation: id });
+      
+      conversation.lastMessage = null;
+      conversation.lastActivity = new Date();
+      await conversation.save();
+
+      const io = getIO();
+      if (io) {
+        io.emit("conversation:updated", {
+          conversation: conversation
+        });
+      }
+
+      return res.json({
+        success: true,
         message: "Conversation supprimée avec succès",
         conversation: conversation
       });
     }
 
-    // Pour les groupes
+    // Pour les autres types de conversations
     return res.status(400).json({
       success: false,
-      message: "Pour supprimer un groupe, utilisez la fonctionnalité de gestion de groupe",
+      message: "Type de conversation non supporté",
     });
 
   } catch (err) {

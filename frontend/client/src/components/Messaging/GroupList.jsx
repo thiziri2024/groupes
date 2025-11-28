@@ -1,9 +1,8 @@
-//GroupList.jsx
 import { useState, useEffect } from "react";
 import API from "../../api/axios";
 import CreateGroupModal from "./CreateGroupModal";
 import GroupDetailsModal from "./GroupDetailsModal";
-import { FaEllipsisV, FaTrash, FaUserPlus, FaSignOutAlt, FaCog, FaComments } from "react-icons/fa";
+import { FaEllipsisV, FaTrash, FaUserPlus, FaSignOutAlt, FaCog, FaComments, FaClock } from "react-icons/fa";
 
 export default function GroupList({ 
   auth, 
@@ -44,13 +43,11 @@ export default function GroupList({
       if (response.data.success) {
         setShowCreateModal(false);
         
-        // ✅ ACTUALISER LES CONVERSATIONS
         if (onUpdateConversations) {
           const res = await API.get("/conversations");
           onUpdateConversations(res.data.conversations || []);
         }
         
-        // ✅ SÉLECTIONNER AUTOMATIQUEMENT LE NOUVEAU GROUPE
         if (response.data.group && response.data.group._id) {
           selectConversation(response.data.group, "conversation");
         }
@@ -114,6 +111,11 @@ export default function GroupList({
     closeContextMenu();
   };
 
+  const handleOpenGroupDetails = (group) => {
+    setSelectedGroup(group);
+    closeContextMenu();
+  };
+
   const getGroupDisplayName = (group) => {
     return group.groupName || `Groupe ${group.participants?.length || 0} membres`;
   };
@@ -135,7 +137,14 @@ export default function GroupList({
   };
 
   const isGroupAdmin = (group) => {
-    return group.createdBy?._id === auth.user._id;
+    if (!group.createdBy) return false;
+    
+    // Gestion robuste de l'admin
+    const adminId = typeof group.createdBy === 'object' 
+      ? group.createdBy._id?.toString()
+      : group.createdBy.toString();
+    
+    return adminId === auth.user._id.toString();
   };
 
   return (
@@ -160,18 +169,17 @@ export default function GroupList({
               key={group._id}
               className="p-3 cursor-pointer hover:bg-[#f3807154] rounded-lg mb-2 transition-colors border border-gray-200 bg-white relative group"
               onClick={() => handleOpenConversation(group)}
-              onContextMenu={(e) => handleContextMenu(e, group)}
             >
-              {/* Bouton 3 points */}
+              {/* ✅ BOUTON 3 POINTS AVEC STYLE ARRONDI */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   handleContextMenu(e, group);
                 }}
-                className="absolute top-2 right-2 p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-gray-200 rounded"
+                className="absolute top-3 right-3 p-2 opacity-0 group-hover:opacity-100 transition-all hover:bg-gray-200 rounded-full" // ✅ rounded-full pour plus arrondi
                 title="Options du groupe"
               >
-                <FaEllipsisV size={14} />
+                <FaEllipsisV size={16} className="text-gray-600" />
               </button>
 
               <div className="flex items-center gap-3">
@@ -200,28 +208,35 @@ export default function GroupList({
                         Groupe
                       </span>
                     </div>
-                    {group.lastActivity && (
-                      <span className="text-xs text-gray-500 whitespace-nowrap flex-shrink-0">
-                        {new Date(group.lastActivity).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                    )}
                   </div>
                   
                   <p className="text-sm text-gray-600 truncate mt-1">
                     {getLastMessageContent(group)}
                   </p>
                   
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs text-gray-500">
-                      {group.participants?.length || 0} membres
-                    </span>
-                    {isGroupAdmin(group) && (
-                      <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">
-                        Admin
+                  <div className="flex items-center justify-between mt-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-gray-500">
+                        {group.participants?.length || 0} membres
                       </span>
+                      {isGroupAdmin(group) && (
+                        <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">
+                          Admin
+                        </span>
+                      )}
+                    </div>
+                    
+                    {/* ✅ HEURE DESCENDUE SOUS LE BOUTON */}
+                    {group.lastActivity && (
+                      <div className="flex items-center gap-1 text-xs text-gray-500">
+                        <FaClock size={10} />
+                        <span>
+                          {new Date(group.lastActivity).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -243,56 +258,47 @@ export default function GroupList({
         )}
       </div>
 
-      {/* Menu contextuel IDENTIQUE à ConversationList */}
+      {/* ✅ MENU CONTEXTUEL AMÉLIORÉ */}
       {contextMenu.visible && contextMenu.group && (
         <div 
-          className="fixed bg-white border border-gray-200 rounded-lg shadow-xl z-50 py-2 min-w-48"
+          className="fixed bg-white border border-gray-200 rounded-xl shadow-2xl z-50 py-2 min-w-48"
           style={{ 
             top: Math.min(contextMenu.y, window.innerHeight - 200), 
             left: Math.min(contextMenu.x, window.innerWidth - 200)
           }}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Option commune : Ouvrir la conversation */}
+          {/* Option : Ouvrir la conversation */}
           <button
             onClick={() => handleOpenConversation(contextMenu.group)}
-            className="w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-3 text-blue-600"
+            className="w-full text-left px-4 py-3 hover:bg-blue-50 flex items-center gap-3 text-blue-600 transition-colors"
           >
-            <FaComments />
-            <span>Ouvrir la conversation</span>
+            <FaComments className="text-blue-500" />
+            <span className="font-medium">Ouvrir la conversation</span>
           </button>
 
-          {/* Options pour les GROUPES */}
-<button
-  onClick={(e) => {
-    e.stopPropagation();
-    console.log("🎯 GROUP LIST - Ouverture modal groupe:", {
-      groupe: group,
-      id: group._id,
-      nom: group.groupName,
-      participants: group.participants,
-      createdBy: group.createdBy
-    });
-    handleContextMenu(e, group);
-  }}
-  className="absolute top-2 right-2 p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-gray-200 rounded"
-  title="Options du groupe"
->
-  <FaEllipsisV size={14} />
-</button>
+          {/* Option : Gérer le groupe */}
+          <button
+            onClick={() => handleOpenGroupDetails(contextMenu.group)}
+            className="w-full text-left px-4 py-3 hover:bg-gray-50 flex items-center gap-3 transition-colors"
+          >
+            <FaCog className="text-gray-600" />
+            <span className="font-medium">Gérer le groupe</span>
+          </button>
           
+          {/* Options admin ou membre */}
           {isGroupAdmin(contextMenu.group) ? (
             <button
               onClick={() => handleDeleteGroup(contextMenu.group)}
               disabled={loadingAction === 'delete-group'}
-              className="w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-3 text-red-600 disabled:opacity-50"
+              className="w-full text-left px-4 py-3 hover:bg-red-50 flex items-center gap-3 text-red-600 disabled:opacity-50 transition-colors"
             >
               {loadingAction === 'delete-group' ? (
                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>
               ) : (
                 <FaTrash />
               )}
-              <span>
+              <span className="font-medium">
                 {loadingAction === 'delete-group' ? 'Suppression...' : 'Supprimer le groupe'}
               </span>
             </button>
@@ -300,14 +306,14 @@ export default function GroupList({
             <button
               onClick={() => handleLeaveGroup(contextMenu.group)}
               disabled={loadingAction === 'leave-group'}
-              className="w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-3 text-red-600 disabled:opacity-50"
+              className="w-full text-left px-4 py-3 hover:bg-red-50 flex items-center gap-3 text-red-600 disabled:opacity-50 transition-colors"
             >
               {loadingAction === 'leave-group' ? (
                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>
               ) : (
                 <FaSignOutAlt />
               )}
-              <span>
+              <span className="font-medium">
                 {loadingAction === 'leave-group' ? 'Sortie...' : 'Quitter le groupe'}
               </span>
             </button>

@@ -1,4 +1,3 @@
-//Home.jsx
 import { useState, useEffect } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useSocket } from "../../context/AuthSocketContext";
@@ -23,76 +22,7 @@ export default function Home() {
   const [conversations, setConversations] = useState([]);
   const [showAstuce, setShowAstuce] = useState(false);
 
-  const fetchConversations = async () => {
-    try {
-      const res = await API.get("/conversations");
-      setConversations(res.data.conversations || []);
-      console.log("📨 Conversations chargées:", res.data.conversations?.length);
-    } catch (err) {
-      console.error("Erreur fetch conversations:", err);
-    }
-  };
-
-  // FONCTION POUR METTRE À JOUR LES CONVERSATIONS
-  const updateConversationLastMessage = (conversationId, newMessage) => {
-    console.log("🔄 Mise à jour conversation:", conversationId, newMessage);
-
-    setConversations((prev) =>
-      prev
-        .map((conv) =>
-          conv._id === conversationId
-            ? {
-                ...conv,
-                lastMessage: newMessage,
-                lastActivity: new Date(),
-              }
-            : conv
-        )
-        .sort(
-          (a, b) =>
-            new Date(b.lastActivity || 0) - new Date(a.lastActivity || 0)
-        )
-    );
-  };
-
-  // GESTION DES AUDIOS ENVOYÉS
-  const handleAudioSent = (audioMessage, tempId, error) => {
-    if (error) {
-      setMessages((prev) => prev.filter((msg) => msg._id !== tempId));
-      console.error("❌ Erreur envoi audio:", error);
-      return;
-    }
-
-    if (tempId && audioMessage) {
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg._id === tempId ? { ...audioMessage, isTemp: false } : msg
-        )
-      );
-      updateConversationLastMessage(selected._id, audioMessage);
-      console.log("✅ Audio confirmé:", audioMessage);
-    }
-  };
-
-  // GESTION DES FICHIERS ENVOYÉS
-  const handleFileSent = (fileMessage, tempId, error) => {
-    if (error) {
-      setMessages((prev) => prev.filter((msg) => msg._id !== tempId));
-      console.error("❌ Erreur envoi fichier:", error);
-      return;
-    }
-
-    if (tempId && fileMessage) {
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg._id === tempId ? { ...fileMessage, isTemp: false } : msg
-        )
-      );
-      updateConversationLastMessage(selected._id, fileMessage);
-      console.log("✅ Fichier confirmé:", fileMessage);
-    }
-  };
-
+  // ✅ DÉPLACER LA FONCTION selectConversation AVANT TOUTE UTILISATION
   const selectConversation = async (item, type = "conversation") => {
     try {
       console.log("🎯 Sélection conversation:", { item, type });
@@ -165,6 +95,81 @@ export default function Home() {
       setMessages([]);
       
       alert(`Erreur lors du chargement des messages: ${err.response?.data?.message || err.message}`);
+    }
+  };
+
+  // ✅ FONCTION POUR OUVRIR LE CHAT DE GROUPE (pour la modale)
+  const handleOpenGroupChat = (group) => {
+    selectConversation(group, "conversation");
+  };
+
+  const fetchConversations = async () => {
+    try {
+      const res = await API.get("/conversations");
+      setConversations(res.data.conversations || []);
+      console.log("📨 Conversations chargées:", res.data.conversations?.length);
+    } catch (err) {
+      console.error("Erreur fetch conversations:", err);
+    }
+  };
+
+  // FONCTION POUR METTRE À JOUR LES CONVERSATIONS
+  const updateConversationLastMessage = (conversationId, newMessage) => {
+    console.log("🔄 Mise à jour conversation:", conversationId, newMessage);
+
+    setConversations((prev) =>
+      prev
+        .map((conv) =>
+          conv._id === conversationId
+            ? {
+                ...conv,
+                lastMessage: newMessage,
+                lastActivity: new Date(),
+              }
+            : conv
+        )
+        .sort(
+          (a, b) =>
+            new Date(b.lastActivity || 0) - new Date(a.lastActivity || 0)
+        )
+    );
+  };
+
+  // GESTION DES AUDIOS ENVOYÉS
+  const handleAudioSent = (audioMessage, tempId, error) => {
+    if (error) {
+      setMessages((prev) => prev.filter((msg) => msg._id !== tempId));
+      console.error("❌ Erreur envoi audio:", error);
+      return;
+    }
+
+    if (tempId && audioMessage) {
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg._id === tempId ? { ...audioMessage, isTemp: false } : msg
+        )
+      );
+      updateConversationLastMessage(selected._id, audioMessage);
+      console.log("✅ Audio confirmé:", audioMessage);
+    }
+  };
+
+  // GESTION DES FICHIERS ENVOYÉS
+  const handleFileSent = (fileMessage, tempId, error) => {
+    if (error) {
+      setMessages((prev) => prev.filter((msg) => msg._id !== tempId));
+      console.error("❌ Erreur envoi fichier:", error);
+      return;
+    }
+
+    if (tempId && fileMessage) {
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg._id === tempId ? { ...fileMessage, isTemp: false } : msg
+        )
+      );
+      updateConversationLastMessage(selected._id, fileMessage);
+      console.log("✅ Fichier confirmé:", fileMessage);
     }
   };
 
@@ -328,6 +333,15 @@ export default function Home() {
 
     console.log("📤 Message envoyé (temp ID):", tempId);
   };
+
+  // ✅ RENDRE LA FONCTION ACCESSIBLE POUR LA MODALE
+  useEffect(() => {
+    window.openGroupChat = handleOpenGroupChat;
+    
+    return () => {
+      window.openGroupChat = null;
+    };
+  }, [handleOpenGroupChat]);
 
   // Charger les conversations au démarrage
   useEffect(() => {

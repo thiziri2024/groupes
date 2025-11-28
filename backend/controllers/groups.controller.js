@@ -500,11 +500,17 @@ export const updateGroupPicture = async (req, res) => {
       .populate("participants", "nom prénom profilePic email")
       .populate("createdBy", "nom prénom profilePic");
 
-    // ✅ ÉMETTRE CONVERSATION UPDATED
+    // ✅ CORRECTION : ÉMETTRE ÉVÉNEMENT SPÉCIFIQUE POUR LA PHOTO
     const io = getIO();
     if (io) {
       io.emit("conversation:updated", {
         conversation: updatedGroup
+      });
+      
+      // Événement spécifique pour la photo
+      io.emit("group:photo:updated", {
+        groupId: id,
+        groupPic: uploadResult.secure_url
       });
     }
 
@@ -530,7 +536,7 @@ export const transferAdmin = async (req, res) => {
 
     console.log("👑 Transfert admin:", { groupId: id, newAdminId, userId });
 
-    cconst groups = await Conversation.find({
+    const groups = await Conversation.find({
   type: "groupe",
   participants: userId,
 })

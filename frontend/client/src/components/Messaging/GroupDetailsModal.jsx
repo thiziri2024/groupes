@@ -3,7 +3,7 @@ import API from "../../api/axios";
 import { 
   FaTimes, FaUserPlus, FaUserMinus, FaTrash, FaEdit, 
   FaCamera, FaSave, FaSignOutAlt, FaCrown, FaUsers,
-  FaCheck, FaExclamationTriangle
+  FaCheck, FaExclamationTriangle, FaComments
 } from "react-icons/fa";
 
 export default function GroupDetailsModal({ group, onClose, auth, socket, onGroupUpdated }) {
@@ -17,54 +17,68 @@ export default function GroupDetailsModal({ group, onClose, auth, socket, onGrou
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [actionLoading, setActionLoading] = useState(null);
 
-  // ✅ FONCTION ROBUSTE PIDENTIFIER L'ADMIN
-  const getAdminId = () => {
-    if (!group || !group.createdBy) {
-      console.warn("❌ Groupe ou createdBy manquant");
-      return null;
+  // ✅ SYNCHRONISATION AUTOMATIQUE DU NOM
+  useEffect(() => {
+    if (group && group.groupName) {
+      setNewGroupName(group.groupName);
     }
+  }, [group.groupName]);
+
+  // ✅ TEMPS RÉEL - Écouter les mises à jour
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleGroupUpdated = (data) => {
+      console.log("🔄 Mise à jour temps réel du groupe:", data.conversation);
+      if (data.conversation && data.conversation._id === group._id) {
+        if (onGroupUpdated) {
+          onGroupUpdated(data.conversation);
+        }
+      }
+    };
+
+    const handlePhotoUpdated = (data) => {
+      if (data.groupId === group._id && data.groupPic) {
+        if (onGroupUpdated) {
+          onGroupUpdated({ ...group, groupPic: data.groupPic });
+        }
+      }
+    };
+
+    socket.on("conversation:updated", handleGroupUpdated);
+    socket.on("group:photo:updated", handlePhotoUpdated);
+
+    return () => {
+      socket.off("conversation:updated", handleGroupUpdated);
+      socket.off("group:photo:updated", handlePhotoUpdated);
+    };
+  }, [socket, group._id, onGroupUpdated]);
+
+  // ✅ FONCTION ROBUSTE POUR IDENTIFIER L'ADMIN
+  const getAdminId = () => {
+    if (!group || !group.createdBy) return null;
     
-    console.log("🔍 Debug createdBy:", {
-      createdBy: group.createdBy,
-      type: typeof group.createdBy,
-      isObject: typeof group.createdBy === 'object',
-      hasId: group.createdBy?._id ? 'OUI' : 'NON'
-    });
-    
-    // Cas 1: createdBy est un objet avec _id
     if (typeof group.createdBy === 'object' && group.createdBy._id) {
       return group.createdBy._id.toString();
     }
     
-    // Cas 2: createdBy est un string (ID direct)
     if (typeof group.createdBy === 'string') {
       return group.createdBy;
     }
     
-    // Cas 3: createdBy a un id (format alternatif)
     if (group.createdBy.id) {
       return group.createdBy.id.toString();
     }
     
-    console.warn("⚠️ Format createdBy non reconnu:", group.createdBy);
     return null;
   };
 
-  // ✅ FONCTION POUR SAVOIR SI L'UTILISATEUR ACTUEL EST ADMIN
   const isUserAdmin = () => {
     const adminId = getAdminId();
     const currentUserId = auth?.user?._id?.toString();
-    
-    console.log("👑 Vérification admin:", {
-      adminId,
-      currentUserId,
-      isAdmin: adminId === currentUserId
-    });
-    
     return adminId === currentUserId;
   };
 
-  // ✅ FONCTION POUR TROUVER L'ADMIN PARMI LES PARTICIPANTS
   const findAdminInParticipants = () => {
     const adminId = getAdminId();
     if (!adminId || !group.participants) return null;
@@ -79,19 +93,13 @@ export default function GroupDetailsModal({ group, onClose, auth, socket, onGrou
   const isAdmin = isUserAdmin();
   const currentUserId = auth?.user?._id?.toString();
 
-  useEffect(() => {
-    if (group) {
-      console.log("🔍 DONNÉES DU GROUPE COMPLÈTES:", {
-        groupe: group,
-        createdBy: group.createdBy,
-        adminId: getAdminId(),
-        isAdmin: isUserAdmin(),
-        adminUser: findAdminInParticipants(),
-        currentUser: currentUserId
-      });
-      setNewGroupName(group.groupName || "");
+  // ✅ FONCTION POUR OUVRIR LA CONVERSATION
+  const handleOpenConversation = () => {
+    onClose();
+    if (window.openGroupChat) {
+      window.openGroupChat(group);
     }
-  }, [group]);
+  };
 
   // ✅ FONCTION POUR AJOUTER DES MEMBRES
   const handleAddMembers = async () => {
@@ -184,6 +192,7 @@ export default function GroupDetailsModal({ group, onClose, auth, socket, onGrou
     } catch (error) {
       console.error("❌ Erreur mise à jour nom:", error);
       alert(error.response?.data?.message || "Erreur lors de la mise à jour du nom");
+      setNewGroupName(group.groupName);
     } finally {
       setActionLoading(null);
     }
@@ -225,6 +234,7 @@ export default function GroupDetailsModal({ group, onClose, auth, socket, onGrou
       const formData = new FormData();
       formData.append("picture", file);
 
+      console.log("📸 Envoi photo groupe:", group._id);
       const response = await API.post(`/groups/${group._id}/picture`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -235,6 +245,7 @@ export default function GroupDetailsModal({ group, onClose, auth, socket, onGrou
       }
     } catch (error) {
       console.error("❌ Erreur upload photo:", error);
+      console.error("❌ Détails erreur:", error.response?.data);
       alert(error.response?.data?.message || "Erreur lors du changement de photo");
     } finally {
       setUploadingPhoto(false);
@@ -264,7 +275,6 @@ export default function GroupDetailsModal({ group, onClose, auth, socket, onGrou
     }
   };
 
-  // ✅ FONCTION POUR CHARGER LES CONTACTS DISPONIBLES
   const fetchContacts = async () => {
     try {
       const res = await API.get("/contacts");
@@ -288,25 +298,13 @@ export default function GroupDetailsModal({ group, onClose, auth, socket, onGrou
     );
   };
 
-  if (!group) {
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-        <div className="bg-white rounded-lg p-6 w-96">
-          <h2 className="text-xl font-bold text-red-600 mb-4">Erreur</h2>
-          <p>Aucune donnée de groupe disponible</p>
-          <button onClick={onClose} className="mt-4 bg-blue-500 text-white px-4 py-2 rounded">
-            Fermer
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (!group) return null;
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl p-6 w-96 max-w-full mx-4 max-h-[85vh] overflow-y-auto shadow-2xl">
         
-        {/* EN-TÊTE AVEC STATUT ADMIN */}
+        {/* EN-TÊTE AVEC BOUTON CONVERSATION */}
         <div className="flex justify-between items-center mb-6">
           <div>
             <h2 className="text-2xl font-bold text-gray-800">Détails du groupe</h2>
@@ -317,20 +315,24 @@ export default function GroupDetailsModal({ group, onClose, auth, socket, onGrou
                   Vous êtes administrateur
                 </span>
               )}
-              {adminUser && !isAdmin && (
-                <span className="text-xs text-gray-500">
-                  Admin: {adminUser.prénom} {adminUser.nom}
-                </span>
-              )}
             </div>
           </div>
-          <button
-            onClick={onClose}
-            disabled={loading}
-            className="text-gray-500 hover:text-gray-700 disabled:opacity-50 text-xl p-2 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            <FaTimes />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleOpenConversation}
+              className="bg-blue-500 text-white p-2 rounded-lg hover:bg-blue-600 transition-colors flex items-center gap-2"
+              title="Ouvrir la conversation"
+            >
+              <FaComments size={14} />
+            </button>
+            <button
+              onClick={onClose}
+              disabled={loading}
+              className="text-gray-500 hover:text-gray-700 disabled:opacity-50 text-xl p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            >
+              <FaTimes />
+            </button>
+          </div>
         </div>
 
         {/* PHOTO ET NOM DU GROUPE */}

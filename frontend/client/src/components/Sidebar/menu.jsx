@@ -1,3 +1,4 @@
+//menu.jsx
 import React, { useState } from "react";
 import {
   FiMessageSquare,
@@ -7,7 +8,7 @@ import {
   FiSettings,
   FiUser,
 } from "react-icons/fi";
-import { LuMessageSquareMore } from "react-icons/lu";
+import { LuMessageSquare } from "react-icons/lu";
 import { FaUsers } from "react-icons/fa"; // IMPORT MANQUANT - AJOUTEZ CETTE LIGNE
 import Settings from "../Settings/settings";
 
@@ -18,7 +19,7 @@ export default function Menu({ active, setActive }) {
     { id: "discussion", icon: <FiMessageSquare size={22} />, label: "Discussions" },
     { id: "groups", icon: <FaUsers size={22} />, label: "Groupes" }, //  Groupes
     { id: "contacts", icon: <FiUsers size={22} />, label: "Contacts" },
-    { id: "invitations", icon: <LuMessageSquareMore size={22} />, label: "Invitations" },
+    { id: "invitations", icon: <LuMessageSquare size={22} />, label: "Invitations" },
     { id: "notifications", icon: <FiBell size={22} />, label: "Notifications" },
   ];
 

@@ -40,3 +40,25 @@
 .read-the-docs {
   color: #888;
 }
+
+.group:hover .group-hover\:opacity-100 {
+  opacity: 1;
+}
+
+/* Pour les menus contextuels */
+.context-menu {
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(10px);
+}
+
+/* Animation pour les modales */
+.modal-enter {
+  opacity: 0;
+  transform: scale(0.9);
+}
+
+.modal-enter-active {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 300ms, transform 300ms;
+}

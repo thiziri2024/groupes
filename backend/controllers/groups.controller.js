@@ -1,3 +1,4 @@
+//groups.controller.js
 import { Conversation } from "../models/Conversation.model.js";
 import { User } from "../models/User.model.js";
 import { getIO } from "../sockets/index.js";
@@ -177,7 +178,7 @@ export const removeGroupMembers = async (req, res) => {
 
     const isAdmin = group.createdBy.toString() === userId.toString();
     const isSelfRemoval = participantIds.length === 1 && 
-                         participantIds[0] === userId.toString();
+                        participantIds[0] === userId.toString();
 
     if (!isAdmin && !isSelfRemoval) {
       return res.status(403).json({
@@ -516,6 +517,85 @@ export const updateGroupPicture = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Erreur lors de la mise à jour de la photo",
+    });
+  }
+};
+
+// ✅ TRANSFÉRER LES DROITS D'ADMINISTRATION
+export const transferAdmin = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { newAdminId } = req.body;
+    const userId = req.user._id;
+
+    console.log("👑 Transfert admin:", { groupId: id, newAdminId, userId });
+
+    cconst groups = await Conversation.find({
+  type: "groupe",
+  participants: userId,
+})
+.populate("participants", "nom prénom profilePic email status")
+.populate("createdBy", "nom prénom profilePic") // ← BIEN PEUPLER ICI
+.populate({
+  path: "lastMessage",
+  populate: { path: "id_sender", select: "nom prénom profilePic" },
+})
+.sort({ lastActivity: -1 });
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        message: "Groupe non trouvé ou accès non autorisé",
+      });
+    }
+
+    // Vérifier que l'utilisateur est l'admin actuel
+    if (group.createdBy.toString() !== userId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "Seul l'admin peut transférer les droits",
+      });
+    }
+
+    // Vérifier que le nouvel admin est dans le groupe
+    const isNewAdminInGroup = group.participants.some(
+      participant => participant.toString() === newAdminId
+    );
+
+    if (!isNewAdminInGroup) {
+      return res.status(400).json({
+        success: false,
+        message: "Le nouvel admin doit être membre du groupe",
+      });
+    }
+
+    // Changer l'admin
+    group.createdBy = newAdminId;
+    group.lastActivity = new Date();
+    await group.save();
+
+    const updatedGroup = await Conversation.findById(id)
+      .populate("participants", "nom prénom profilePic email")
+      .populate("createdBy", "nom prénom profilePic");
+
+    // Émettre l'événement de mise à jour
+    const io = getIO();
+    if (io) {
+      io.emit("conversation:updated", {
+        conversation: updatedGroup
+      });
+    }
+
+    res.json({
+      success: true,
+      group: updatedGroup,
+      message: "Administrateur transféré avec succès"
+    });
+  } catch (err) {
+    console.error("❌ Erreur transferAdmin:", err);
+    res.status(500).json({
+      success: false,
+      message: "Erreur lors du transfert des droits admin",
+      error: err.message
     });
   }
 };

@@ -1,3 +1,4 @@
+//ChatWindow.jsx
 import GroupDetailsModal from "./GroupDetailsModal";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -883,24 +884,25 @@ export default function ChatWindow({
       {/* Header avec statut socket */}
       <div className="p-4 border-b bg-gray-100 font-bold flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="text-gray-800">{getDisplayName()}</span>
-          
-          {/* Badge pour identifier le type */}
-          {selected.type === "groupe" && (
-            <>
-              <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">
-                Groupe
-              </span>
-              {/* Bouton de gestion du groupe */}
-              <button
-                onClick={() => setShowGroupDetails(true)}
-                className="text-gray-500 hover:text-gray-700 transition-colors p-1"
-                title="Gérer le groupe"
-              >
-                <FaCog size={16} />
-              </button>
-            </>
-          )}
+  <span className="text-gray-800">{getDisplayName()}</span>
+  
+  {/* Badge pour identifier le type */}
+  {selected.type === "groupe" && (
+    <>
+      <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">
+        Groupe
+      </span>
+      {/* ✅ CORRECTION : Bouton de gestion du groupe */}
+      <button
+        onClick={() => setShowGroupDetails(true)}
+        className="text-gray-500 hover:text-gray-700 transition-colors p-2 bg-gray-100 rounded-lg hover:bg-gray-200 flex items-center gap-2"
+        title="Gérer le groupe"
+      >
+        <FaCog size={16} />
+        <span className="text-sm">Détails</span>
+      </button>
+    </>
+  )}
           
           {selected.type === "conversation" && selected.participants && (
             <span className="text-sm text-gray-600">

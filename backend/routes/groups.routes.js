@@ -1,3 +1,4 @@
+//groups.routes.js
 import express from "express";
 import { authMiddleware } from "../middleware/auth.js";
 import { uploadFile } from "../middleware/uploadFile.js";
@@ -11,6 +12,7 @@ import {
   updateGroup,
   deleteGroup,
   getUserGroups,
+  transferAdmin,
 } from "../controllers/groups.controller.js";
 
 const router = express.Router();
@@ -24,6 +26,7 @@ router.delete("/:id", authMiddleware, deleteGroup);
 router.post("/:id/members", authMiddleware, addGroupMembers);
 router.delete("/:id/members", authMiddleware, removeGroupMembers);
 router.post("/:id/leave", authMiddleware, leaveGroup);
+router.patch("/:id/admin", authMiddleware, transferAdmin);
 router.post(
   "/:id/picture",
   authMiddleware,

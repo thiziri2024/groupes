@@ -1,7 +1,9 @@
+//GroupList.jsx
 import { useState, useEffect } from "react";
 import API from "../../api/axios";
 import CreateGroupModal from "./CreateGroupModal";
 import GroupDetailsModal from "./GroupDetailsModal";
+import { FaEllipsisV, FaTrash, FaUserPlus, FaSignOutAlt, FaCog, FaComments } from "react-icons/fa";
 
 export default function GroupList({ 
   auth, 
@@ -11,78 +13,105 @@ export default function GroupList({
   onUpdateConversations 
 }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState(null);
+  const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, group: null });
+  const [loadingAction, setLoadingAction] = useState(null);
 
   // Filtrer uniquement les conversations de type groupe
   const groups = conversations.filter(conv => conv.type === "groupe");
 
-  // 🔍 DEBUG: Vérifiez ce qui est reçu
-  useEffect(() => {
-    console.log("📊 GroupList - Conversations reçues:", conversations);
-    console.log("👥 GroupList - Groupes filtrés:", groups);
-  }, [conversations, groups]);
+  const handleContextMenu = (e, group) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    setContextMenu({
+      visible: true,
+      x: e.clientX,
+      y: e.clientY,
+      group: group
+    });
+  };
+
+  const closeContextMenu = () => {
+    setContextMenu({ visible: false, x: 0, y: 0, group: null });
+    setLoadingAction(null);
+  };
 
   const handleCreateGroup = async (groupData) => {
     try {
-      setLoading(true);
-      console.log("🚀 Tentative de création groupe:", groupData);
-      
       const response = await API.post("/groups", groupData);
       
       if (response.data.success) {
         setShowCreateModal(false);
-        console.log("✅ Groupe créé avec succès:", response.data.group);
         
         // ✅ ACTUALISER LES CONVERSATIONS
         if (onUpdateConversations) {
-          console.log("🔄 Actualisation des conversations...");
           const res = await API.get("/conversations");
           onUpdateConversations(res.data.conversations || []);
         }
         
         // ✅ SÉLECTIONNER AUTOMATIQUEMENT LE NOUVEAU GROUPE
         if (response.data.group && response.data.group._id) {
-          console.log("🎯 Sélection automatique du nouveau groupe");
           selectConversation(response.data.group, "conversation");
         }
       }
     } catch (error) {
       console.error("❌ Erreur création groupe:", error);
-      console.error("❌ Détails erreur:", error.response?.data);
       alert(error.response?.data?.message || "Erreur lors de la création du groupe");
-    } finally {
-      setLoading(false);
     }
   };
 
-  const handleGroupUpdated = async (updatedGroup) => {
-    console.log("🔄 GroupList - Groupe mis à jour:", updatedGroup);
-    
-    if (updatedGroup === null) {
-      // Utilisateur a quitté le groupe
-      console.log("🚪 Utilisateur a quitté le groupe");
-      if (onUpdateConversations) {
-        const res = await API.get("/conversations");
-        onUpdateConversations(res.data.conversations || []);
-      }
-    } else if (updatedGroup.deleted) {
-      // Groupe supprimé
-      console.log("🗑️ Groupe supprimé");
-      if (onUpdateConversations) {
-        const res = await API.get("/conversations");
-        onUpdateConversations(res.data.conversations || []);
-      }
-    } else if (updatedGroup._id) {
-      // Mise à jour normale du groupe
-      console.log("📝 Groupe normalement mis à jour");
-      if (onUpdateConversations) {
-        const res = await API.get("/conversations");
-        onUpdateConversations(res.data.conversations || []);
-      }
+  const handleDeleteGroup = async (group) => {
+    if (!window.confirm("Êtes-vous sûr de vouloir supprimer définitivement ce groupe ? Cette action est irréversible.")) {
+      return;
     }
-    
-    setSelectedGroup(null);
+
+    try {
+      setLoadingAction('delete-group');
+      const response = await API.delete(`/groups/${group._id}`);
+
+      if (response.data.success) {
+        if (onUpdateConversations) {
+          const res = await API.get("/conversations");
+          onUpdateConversations(res.data.conversations || []);
+        }
+        
+        alert("✅ Groupe supprimé avec succès !");
+        closeContextMenu();
+      }
+    } catch (error) {
+      console.error("❌ Erreur suppression groupe:", error);
+      alert(error.response?.data?.message || "Erreur lors de la suppression du groupe");
+    }
+  };
+
+  const handleLeaveGroup = async (group) => {
+    if (!window.confirm("Êtes-vous sûr de vouloir quitter ce groupe ?")) {
+      return;
+    }
+
+    try {
+      setLoadingAction('leave-group');
+      const response = await API.post(`/groups/${group._id}/leave`);
+
+      if (response.data.success) {
+        if (onUpdateConversations) {
+          const res = await API.get("/conversations");
+          onUpdateConversations(res.data.conversations || []);
+        }
+        
+        alert("✅ Vous avez quitté le groupe !");
+        closeContextMenu();
+      }
+    } catch (error) {
+      console.error("❌ Erreur quitter groupe:", error);
+      alert(error.response?.data?.message || "Erreur lors de la sortie du groupe");
+    }
+  };
+
+  const handleOpenConversation = (group) => {
+    selectConversation(group, "conversation");
+    closeContextMenu();
   };
 
   const getGroupDisplayName = (group) => {
@@ -105,30 +134,21 @@ export default function GroupList({
     }
   };
 
+  const isGroupAdmin = (group) => {
+    return group.createdBy?._id === auth.user._id;
+  };
+
   return (
-    <div className="w-full bg-gray-100 p-4 flex flex-col h-full">
+    <div className="w-full bg-gray-100 p-4 flex flex-col h-full" onClick={closeContextMenu}>
       {/* En-tête avec bouton création */}
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-lg font-semibold">Groupes</h2>
         <button
-          onClick={() => {
-            console.log("🎯 Bouton créer groupe cliqué");
-            setShowCreateModal(true);
-          }}
-          disabled={loading}
-          className="bg-[#f96c5c] text-white px-4 py-2 rounded-lg hover:bg-[#f97b6e] disabled:opacity-50 transition-colors flex items-center gap-2"
+          onClick={() => setShowCreateModal(true)}
+          className="bg-[#f96c5c] text-white px-4 py-2 rounded-lg hover:bg-[#f97b6e] transition-colors flex items-center gap-2"
         >
-          {loading ? (
-            <>
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-              Création...
-            </>
-          ) : (
-            <>
-              <span>+</span>
-              Créer un groupe
-            </>
-          )}
+          <span>+</span>
+          Créer un groupe
         </button>
       </div>
 
@@ -138,16 +158,22 @@ export default function GroupList({
           groups.map((group) => (
             <div
               key={group._id}
-              className="p-3 cursor-pointer hover:bg-[#f3807154] rounded-lg mb-2 transition-colors border border-gray-200 bg-white"
-              onClick={() => {
-                console.log("🎯 Groupe cliqué:", group.groupName);
-                selectConversation(group, "conversation");
-              }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setSelectedGroup(group);
-              }}
+              className="p-3 cursor-pointer hover:bg-[#f3807154] rounded-lg mb-2 transition-colors border border-gray-200 bg-white relative group"
+              onClick={() => handleOpenConversation(group)}
+              onContextMenu={(e) => handleContextMenu(e, group)}
             >
+              {/* Bouton 3 points */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleContextMenu(e, group);
+                }}
+                className="absolute top-2 right-2 p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-gray-200 rounded"
+                title="Options du groupe"
+              >
+                <FaEllipsisV size={14} />
+              </button>
+
               <div className="flex items-center gap-3">
                 {/* Photo de groupe */}
                 <div className="w-12 h-12 rounded-full bg-gray-300 flex items-center justify-center overflow-hidden flex-shrink-0">
@@ -192,7 +218,7 @@ export default function GroupList({
                     <span className="text-xs text-gray-500">
                       {group.participants?.length || 0} membres
                     </span>
-                    {group.createdBy?._id === auth.user._id && (
+                    {isGroupAdmin(group) && (
                       <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">
                         Admin
                       </span>
@@ -208,10 +234,7 @@ export default function GroupList({
             <p className="font-medium">Aucun groupe</p>
             <p className="text-sm mt-1">Créez votre premier groupe pour commencer !</p>
             <button
-              onClick={() => {
-                console.log("🎯 Bouton créer groupe (page vide) cliqué");
-                setShowCreateModal(true);
-              }}
+              onClick={() => setShowCreateModal(true)}
               className="mt-4 bg-[#f96c5c] text-white px-4 py-2 rounded-lg hover:bg-[#f97b6e] transition-colors"
             >
               Créer un groupe
@@ -220,13 +243,82 @@ export default function GroupList({
         )}
       </div>
 
+      {/* Menu contextuel IDENTIQUE à ConversationList */}
+      {contextMenu.visible && contextMenu.group && (
+        <div 
+          className="fixed bg-white border border-gray-200 rounded-lg shadow-xl z-50 py-2 min-w-48"
+          style={{ 
+            top: Math.min(contextMenu.y, window.innerHeight - 200), 
+            left: Math.min(contextMenu.x, window.innerWidth - 200)
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Option commune : Ouvrir la conversation */}
+          <button
+            onClick={() => handleOpenConversation(contextMenu.group)}
+            className="w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-3 text-blue-600"
+          >
+            <FaComments />
+            <span>Ouvrir la conversation</span>
+          </button>
+
+          {/* Options pour les GROUPES */}
+<button
+  onClick={(e) => {
+    e.stopPropagation();
+    console.log("🎯 GROUP LIST - Ouverture modal groupe:", {
+      groupe: group,
+      id: group._id,
+      nom: group.groupName,
+      participants: group.participants,
+      createdBy: group.createdBy
+    });
+    handleContextMenu(e, group);
+  }}
+  className="absolute top-2 right-2 p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-gray-200 rounded"
+  title="Options du groupe"
+>
+  <FaEllipsisV size={14} />
+</button>
+          
+          {isGroupAdmin(contextMenu.group) ? (
+            <button
+              onClick={() => handleDeleteGroup(contextMenu.group)}
+              disabled={loadingAction === 'delete-group'}
+              className="w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-3 text-red-600 disabled:opacity-50"
+            >
+              {loadingAction === 'delete-group' ? (
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>
+              ) : (
+                <FaTrash />
+              )}
+              <span>
+                {loadingAction === 'delete-group' ? 'Suppression...' : 'Supprimer le groupe'}
+              </span>
+            </button>
+          ) : (
+            <button
+              onClick={() => handleLeaveGroup(contextMenu.group)}
+              disabled={loadingAction === 'leave-group'}
+              className="w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-3 text-red-600 disabled:opacity-50"
+            >
+              {loadingAction === 'leave-group' ? (
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>
+              ) : (
+                <FaSignOutAlt />
+              )}
+              <span>
+                {loadingAction === 'leave-group' ? 'Sortie...' : 'Quitter le groupe'}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Modale création groupe */}
       {showCreateModal && (
         <CreateGroupModal
-          onClose={() => {
-            console.log("❌ Modale création fermée");
-            setShowCreateModal(false);
-          }}
+          onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateGroup}
           auth={auth}
         />
@@ -239,7 +331,15 @@ export default function GroupList({
           onClose={() => setSelectedGroup(null)}
           auth={auth}
           socket={socket}
-          onGroupUpdated={handleGroupUpdated}
+          onGroupUpdated={(updatedGroup) => {
+            if (onUpdateConversations) {
+              const fetchConversations = async () => {
+                const res = await API.get("/conversations");
+                onUpdateConversations(res.data.conversations || []);
+              };
+              fetchConversations();
+            }
+          }}
         />
       )}
     </div>

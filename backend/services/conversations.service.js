@@ -1,3 +1,4 @@
+//conversations.service.js
 import { Conversation, Message } from "../models/importBdd.js";
 
 export const getConversationById = async (convId) => {

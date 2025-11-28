@@ -476,3 +476,67 @@ export const sendFileMessage = async (req, res) => {
     });
   }
 };
+
+// ✅ UNE SEULE DÉCLARATION de deleteConversation
+export const deleteConversation = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user._id;
+
+    console.log("🗑️ Tentative de suppression conversation:", { id, userId });
+
+    // Trouver la conversation
+    const conversation = await Conversation.findOne({
+      _id: id,
+      participants: userId,
+    });
+
+    if (!conversation) {
+      return res.status(404).json({
+        success: false,
+        message: "Conversation non trouvée ou accès non autorisé",
+      });
+    }
+
+    // Pour les conversations privées
+    if (conversation.type === "privée") {
+      console.log("🗑️ Suppression conversation privée:", id);
+      
+      // Supprimer tous les messages de la conversation
+      await Message.deleteMany({ id_conversation: id });
+      
+      // Réinitialiser la conversation
+      conversation.lastMessage = null;
+      conversation.lastActivity = new Date();
+      await conversation.save();
+
+      // Émettre l'événement de mise à jour
+      const io = getIO();
+      if (io) {
+        io.emit("conversation:updated", {
+          conversation: conversation
+        });
+      }
+
+      return res.json({
+        success: true, // ✅ CORRECTION: success: true au lieu de false
+        message: "Conversation supprimée avec succès",
+        conversation: conversation
+      });
+    }
+
+    // Pour les groupes
+    return res.status(400).json({
+      success: false,
+      message: "Pour supprimer un groupe, utilisez la fonctionnalité de gestion de groupe",
+    });
+
+  } catch (err) {
+    console.error("❌ Erreur deleteConversation:", err);
+    res.status(500).json({
+      success: false,
+      message: "Erreur lors de la suppression de la conversation",
+      error: err.message
+    });
+  }
+};
